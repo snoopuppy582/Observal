@@ -100,7 +100,30 @@ function McpEditForm({
   item: RegistryItem;
   onSuccess?: () => void;
 }) {
-  const [jsonInput, setJsonInput] = useState("");
+  // Build current config as editable JSON for the textarea
+  const currentConfigJson = useMemo(() => {
+    const cfg: Record<string, unknown> = {};
+    const cmd = (item.command as string) ?? "";
+    const url = (item.url as string) ?? "";
+    if (cmd) {
+      cfg.command = cmd;
+      const argsList = Array.isArray(item.args) ? (item.args as string[]) : [];
+      if (argsList.length > 0) cfg.args = argsList;
+      const evs = Array.isArray(item.environment_variables) ? (item.environment_variables as { name: string }[]) : [];
+      if (evs.length > 0) {
+        cfg.env = Object.fromEntries(evs.map((ev) => [ev.name, `$${ev.name}`]));
+      }
+    } else if (url) {
+      cfg.url = url;
+      const t = (item.transport as string) ?? "";
+      if (t) cfg.type = t;
+    }
+    if (Object.keys(cfg).length === 0) return "";
+    const wrapper = { mcpServers: { [item.name as string]: cfg } };
+    return JSON.stringify(wrapper, null, 2);
+  }, [item]);
+
+  const [jsonInput, setJsonInput] = useState(currentConfigJson);
   const [jsonError, setJsonError] = useState<string | null>(null);
   const [jsonParsed, setJsonParsed] = useState(false);
   const [description, setDescription] = useState((item.description as string) ?? "");
@@ -125,13 +148,9 @@ function McpEditForm({
       jsonParsed ||
       changelog.trim() !== "" ||
       description !== ((item.description as string) ?? "") ||
-      command !== ((item.command as string) ?? "") ||
-      args !== (Array.isArray(item.args) ? (item.args as string[]).join(" ") : "") ||
-      mcpUrl !== ((item.url as string) ?? "") ||
-      transport !== ((item.transport as string) ?? "") ||
-      framework !== ((item.framework as string) ?? "")
+      jsonInput !== currentConfigJson
     );
-  }, [jsonParsed, changelog, description, command, args, mcpUrl, transport, framework, item]);
+  }, [jsonParsed, changelog, description, jsonInput, currentConfigJson, item]);
 
   function handleJsonInput(value: string) {
     setJsonInput(value);
@@ -286,7 +305,7 @@ function McpEditForm({
         <Button
           variant="ghost"
           onClick={() => {
-            setJsonInput("");
+            setJsonInput(currentConfigJson);
             setJsonError(null);
             setJsonParsed(false);
             setDescription((item.description as string) ?? "");
